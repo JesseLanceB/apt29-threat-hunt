@@ -1,0 +1,23 @@
+// APT29 Threat Hunt - setup and validation
+// Run each command on its own in the Azure Data Explorer web UI.
+
+// 1. One dynamic column holds each whole event (schema-on-read),
+//    so no field can be dropped at load time.
+.create table Apt29Raw (Event: dynamic)
+
+// 2. Ingestion mapping: "$" is the root of each JSON record,
+//    so the whole event lands in the Event column.
+.create table Apt29Raw ingestion json mapping 'RawEvent' '[{"column":"Event","Properties":{"Path":"$"}}]'
+
+// 3. Load the file in the web UI:
+//    Get data > Local file > existing table Apt29Raw > existing mapping RawEvent
+
+// 4. Row check. Expected: 196,081 (one row per line in the source file)
+Apt29Raw
+| count
+
+// 5. Field check. Expected: 893 in total
+//    Sysmon 1: 446 | Security 4688: 181 | security 4688: 266
+Apt29Raw
+| where isnotempty(tostring(Event.CommandLine))
+| summarize count() by Channel = tostring(Event.Channel), EventID = toint(Event.EventID)
