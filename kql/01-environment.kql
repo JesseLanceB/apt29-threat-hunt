@@ -1,0 +1,15 @@
+// APT29 Threat Hunt - map the environment
+
+// Events per host, with first and last event times (UTC).
+// Result: SCRANTON is the noisiest host, with 131,119 of 196,081 events (about two-thirds).
+Apt29
+| summarize Events = count(), FirstSeen = min(TimeGenerated), LastSeen = max(TimeGenerated) by Host
+| order by Events desc
+
+// Which host is the domain controller?
+// Only a domain controller issues Kerberos tickets:
+// 4768 = ticket-granting ticket requested, 4769 = service ticket requested.
+// Result: only NEWYORK logs them (4768: 14, 4769: 28), so NEWYORK is the DC.
+Apt29
+| where Channel == "security" and EventID in (4768, 4769)
+| summarize count() by Host, EventID

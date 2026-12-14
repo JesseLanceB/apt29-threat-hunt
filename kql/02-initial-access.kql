@@ -1,0 +1,38 @@
+// APT29 Threat Hunt - initial access and first command-and-control
+
+// Hypothesis: the attacker got in by getting a user to open a malicious file.
+// Files a user double-clicks are launched by Windows Explorer,
+// so the first malicious process should have explorer.exe as its parent.
+// Result: 02:55:57 UTC, SCRANTON, DMEVALS\pbeesly ran
+// C:\ProgramData\victim\<U+202E>cod.3aka3.scr, a screensaver (executable) whose
+// right-to-left override character makes it display as "rcs.3aka3.doc".
+Apt29
+| where Channel == "microsoft-windows-sysmon/operational" and EventID == 1
+| extend Image = tostring(Event.Image),
+         ParentImage = tostring(Event.ParentImage),
+         CommandLine = tostring(Event.CommandLine),
+         User = tostring(Event.User)
+| where ParentImage endswith @"\explorer.exe"
+| project TimeGenerated, Host, User, Image, CommandLine
+| order by TimeGenerated asc
+
+// Pivot on the .scr process's ProcessGuid to see what it did and what it started.
+// Event 1 = process start, 3 = network connection, 11 = file created.
+// Result: 5 seconds after launch it connected out to 192.168.0.5:1234,
+// then started cmd.exe with a headless (hidden) console: a reverse shell.
+// At 02:57:01 it wrote C:\Users\pbeesly\Downloads\monkey.png (purpose not yet known).
+let scr = toscalar(
+    Apt29
+    | where Channel == "microsoft-windows-sysmon/operational" and EventID == 1
+    | where tostring(Event.Image) contains "3aka3"
+    | project tostring(Event.ProcessGuid));
+Apt29
+| where Channel == "microsoft-windows-sysmon/operational" and EventID in (1, 3, 11)
+| where tostring(Event.ProcessGuid) == scr or tostring(Event.ParentProcessGuid) == scr
+| project TimeGenerated, EventID,
+          Image = tostring(Event.Image),
+          CommandLine = tostring(Event.CommandLine),
+          DestinationIp = tostring(Event.DestinationIp),
+          DestinationPort = tostring(Event.DestinationPort),
+          File = tostring(Event.TargetFilename)
+| order by TimeGenerated asc

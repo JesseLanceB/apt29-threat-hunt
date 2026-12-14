@@ -21,3 +21,20 @@ Apt29Raw
 Apt29Raw
 | where isnotempty(tostring(Event.CommandLine))
 | summarize count() by Channel = tostring(Event.Channel), EventID = toint(Event.EventID)
+
+// 6. Parser function: pulls out the most-used fields and fixes the
+//    Security/security quirk once, by lowercasing every channel name.
+//    Timestamps come from @timestamp and are in UTC.
+.create-or-alter function Apt29() {
+    Apt29Raw
+    | extend TimeGenerated = todatetime(Event["@timestamp"]),
+             Host = tostring(Event.Hostname),
+             Channel = tolower(tostring(Event.Channel)),
+             EventID = toint(Event.EventID)
+    | project TimeGenerated, Host, Channel, EventID, Event
+}
+
+// 7. Parser check: one "security" row (41,002), and the rows add up to 196,081
+Apt29
+| summarize Events = count() by Channel
+| order by Events desc
